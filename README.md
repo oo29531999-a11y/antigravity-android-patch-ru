@@ -13,7 +13,7 @@
 
 <br/><br/>
 
-[![Скачать готовый APK v1.0.0](https://img.shields.io/badge/Скачать_готовый_APK-v1.0.0_(99_МБ)-16A34A?style=for-the-badge&logo=android&logoColor=white)](https://github.com/oo29531999-a11y/antigravity-android-patch-ru/releases/download/v1.0.0/antigravity-region-bypass-ru.apk)
+[![Скачать готовый APK v1.0.0](https://img.shields.io/badge/Скачать_готовый_APK-v1.0.0_(99_МБ)-16A34A?style=for-the-badge&logo=android&logoColor=white)](https://github.com/oo29531999-a11y/antigravity-android-patch-ru/releases/download/v1.0.0/Antigravity-Android-RU.apk)
 
 </div>
 
@@ -24,7 +24,7 @@
 **`antigravity-android-patch-ru`** — это полноценный русификатор веб-интерфейса **Antigravity на Android** (`com.agy`), а также готовый пропатченный APK и автономный набор инструментов для его пересборки без Java/JDK.
 
 > [!IMPORTANT]
-> **Пропатчено и работает из России:** готовый файл [`antigravity-region-bypass-ru.apk`](https://github.com/oo29531999-a11y/antigravity-android-patch-ru/releases/download/v1.0.0/antigravity-region-bypass-ru.apk) в разделе [Releases](https://github.com/oo29531999-a11y/antigravity-android-patch-ru/releases/tag/v1.0.0) уже содержит **обход региональных ограничений (`region-bypass`)** и **полный русский перевод интерфейса** — работает из России сразу после установки!
+> **Пропатчено и работает из России:** готовый файл [`Antigravity-Android-RU.apk`](https://github.com/oo29531999-a11y/antigravity-android-patch-ru/releases/download/v1.0.0/Antigravity-Android-RU.apk) в разделе [Releases](https://github.com/oo29531999-a11y/antigravity-android-patch-ru/releases/tag/v1.0.0) уже содержит **обход региональных ограничений (`region-bypass`)** и **полный русский перевод интерфейса** — работает из России сразу после установки!
 
 Перевод работает на уровне WebView **без модификации основного React-бандла `main.js`**, поддерживает мгновенное переключение между **Русским** и **English** прямо в настройках приложения и строго защищает пользовательский контент, ответы ИИ, код и иконки.
 
