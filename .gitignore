@@ -1,0 +1,24 @@
+# Signing keys & certificates (NEVER commit private keys!)
+*.pem
+*.der
+*.jks
+*.keystore
+*.p12
+
+# Built APKs & temporary artifacts
+*.apk
+*.apkm
+*.xapk
+*.orig
+*.tmp
+.tmp_*
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/

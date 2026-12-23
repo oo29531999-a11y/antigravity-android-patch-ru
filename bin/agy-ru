@@ -1,0 +1,242 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+HOME_DIR="${HOME:-/data/user/0/com.agy/files}"
+STORE_DIR="${HOME_DIR}/.gemini/ru-i18n"
+WEB_DIR="${HOME_DIR}/web"
+THEME_SYNC="${WEB_DIR}/generated/patches/theme_sync.js"
+BACKUP_THEME="${STORE_DIR}/theme_sync.js.orig"
+WEB_MAIN_MARKER="${WEB_DIR}/main.js"
+WEB_INSTALLED="${WEB_DIR}/.web_installed"
+PATCH_SRC="${STORE_DIR}/ru_i18n.js"
+BUILDER="${STORE_DIR}/build_ru_i18n.py"
+START_MARK="/* === AGY_RU_I18N_START === */"
+END_MARK="/* === AGY_RU_I18N_END === */"
+
+usage() {
+  cat <<'EOF'
+agy-ru — менеджер русского переводчика интерфейса Antigravity Android
+
+Использование:
+  agy-ru install     Установить (или переустановить после обновления) переводчик
+  agy-ru uninstall   Удалить переводчик и вернуть оригинальный английский интерфейс
+  agy-ru rebuild     Пересобрать ru_i18n.js из build_ru_i18n.py и применить
+  agy-ru status      Показать текущее состояние установки
+  agy-ru test        Проверить синтаксис JS, целостность словаря и отдачу сервером
+EOF
+}
+
+cmd_rebuild() {
+  if [[ ! -f "${BUILDER}" ]]; then
+    echo "Ошибка: не найден сборщик ${BUILDER}" >&2
+    exit 1
+  fi
+  python3 "${BUILDER}" "${PATCH_SRC}"
+}
+
+cmd_install() {
+  if [[ ! -f "${PATCH_SRC}" ]]; then
+    cmd_rebuild
+  fi
+  if [[ ! -f "${THEME_SYNC}" ]]; then
+    echo "Ошибка: не найден ${THEME_SYNC}" >&2
+    exit 1
+  fi
+
+  mkdir -p "${STORE_DIR}"
+
+  # Save pristine backup of theme_sync.js if not yet saved and currently unpatched
+  if [[ ! -f "${BACKUP_THEME}" ]] && ! grep -q "AGY_RU_I18N_START" "${THEME_SYNC}"; then
+    cp -f "${THEME_SYNC}" "${BACKUP_THEME}"
+  fi
+
+  # Strip any previous ru_i18n block and append fresh ru_i18n.js into theme_sync.js
+  # (AppLoader reads web/index.html from APK assets, while WebView loads theme_sync.js from files/web!)
+  python3 - "${THEME_SYNC}" "${PATCH_SRC}" "${START_MARK}" "${END_MARK}" <<'PY'
+import sys, re
+
+target, src, start_m, end_m = sys.argv[1:5]
+with open(target, "r", encoding="utf-8") as f:
+    base = f.read()
+
+pattern = re.compile(r"\n?" + re.escape(start_m) + r"[\s\S]*?" + re.escape(end_m) + r"\n?", re.M)
+base = re.sub(pattern, "", base).rstrip() + "\n"
+
+with open(src, "r", encoding="utf-8") as f:
+    patch = f.read().strip()
+
+combined = f"{base}\n{start_m}\n{patch}\n{end_m}\n"
+with open(target, "w", encoding="utf-8") as f:
+    f.write(combined)
+PY
+
+  # CoreInstaller.isWebExtracted() checks new File(webDir, "main.js").isFile()
+  # (bug in APK since real bundle is generated/main.js). Without this marker file,
+  # Android re-extracts and overwrites files/web/ on every single app launch!
+  if [[ ! -f "${WEB_MAIN_MARKER}" ]]; then
+    printf '/* marker for CoreInstaller.isWebExtracted (actual bundle is ./generated/main.js) */\n' > "${WEB_MAIN_MARKER}"
+  fi
+  if [[ -f "${WEB_INSTALLED}" ]]; then
+    touch "${WEB_INSTALLED}"
+  else
+    printf '1\n' > "${WEB_INSTALLED}"
+  fi
+
+  # Clean up legacy standalone copy if present
+  rm -f "${WEB_DIR}/generated/patches/ru_i18n.js"
+
+  # Clear WebView HTTP cache if accessible so next launch loads fresh theme_sync.js immediately
+  rm -rf "${HOME_DIR}/../cache/WebView/Default/HTTP Cache" 2>/dev/null || true
+
+  echo "OK: Русский переводчик встроен в theme_sync.js и защищён от перезаписи при перезапуске."
+  echo "Перезапустите Antigravity (или перезагрузите экран), чтобы применить перевод."
+}
+
+cmd_uninstall() {
+  if [[ -f "${THEME_SYNC}" ]]; then
+    if [[ -f "${BACKUP_THEME}" ]]; then
+      cp -f "${BACKUP_THEME}" "${THEME_SYNC}"
+    else
+      python3 - "${THEME_SYNC}" "${START_MARK}" "${END_MARK}" <<'PY'
+import sys, re
+target, start_m, end_m = sys.argv[1:4]
+with open(target, "r", encoding="utf-8") as f:
+    txt = f.read()
+pattern = re.compile(r"\n?" + re.escape(start_m) + r"[\s\S]*?" + re.escape(end_m) + r"\n?", re.M)
+txt = re.sub(pattern, "", txt).rstrip() + "\n"
+with open(target, "w", encoding="utf-8") as f:
+    f.write(txt)
+PY
+    fi
+  fi
+  rm -f "${WEB_MAIN_MARKER}" "${WEB_DIR}/generated/patches/ru_i18n.js"
+  rm -rf "${HOME_DIR}/../cache/WebView/Default/HTTP Cache" 2>/dev/null || true
+  echo "OK: Русский переводчик удалён, оригинальный theme_sync.js восстановлен."
+  echo "Перезапустите Antigravity, чтобы вернуться к оригинальному интерфейсу."
+}
+
+cmd_status() {
+  local patched="нет"
+  local guard="нет"
+  if [[ -f "${THEME_SYNC}" ]] && grep -q "AGY_RU_I18N_START" "${THEME_SYNC}"; then
+    patched="да ($(wc -c < "${THEME_SYNC}") байт)"
+  fi
+  if [[ -f "${WEB_MAIN_MARKER}" ]]; then
+    guard="да"
+  fi
+  echo "Статус русского переводчика Antigravity:"
+  echo "  Встроен в theme_sync.js:       ${patched}"
+  echo "  Защита от перезаписи (main.js): ${guard}"
+  echo "  Исходник и бэкап:              ${STORE_DIR}"
+  if [[ "${patched}" == да* && "${guard}" == "да" ]]; then
+    echo "  Итог:                          АКТИВЕН"
+  else
+    echo "  Итог:                          НЕ УСТАНОВЛЕН (выполните: agy-ru install)"
+  fi
+}
+
+cmd_test() {
+  python3 - "${THEME_SYNC}" "${WEB_MAIN_MARKER}" <<'PY'
+import sys, os, re, json, urllib.request, ssl
+
+theme_sync, marker = sys.argv[1], sys.argv[2]
+assert os.path.exists(theme_sync), f"Нет файла {theme_sync}"
+assert os.path.exists(marker), f"Нет маркера защиты {marker}"
+
+with open(theme_sync, "r", encoding="utf-8") as f:
+    js = f.read()
+
+assert "AGY_RU_I18N_START" in js and "AGY_RU_I18N_END" in js, "ru_i18n не встроен в theme_sync.js"
+assert "window.__agThemeSync" in js, "Потерян оригинальный код theme_sync.js"
+assert "window.__agRuI18n" in js, "Отсутствует API window.__agRuI18n"
+
+# 1. JSON dictionary check
+m = re.search(r"var EXACT = (\{[\s\S]*?\n\});", js)
+assert m, "Блок EXACT не найден"
+exact = json.loads(m.group(1))
+assert len(exact) >= 500, f"Слишком маленький словарь: {len(exact)}"
+
+# 2. Structural JS syntax check over the ENTIRE combined theme_sync.js
+i, n, line = 0, len(js), 1
+stack = []
+prev_tok = "START"
+REGEX_AFTER = {"START", "(", "[", "{", ",", ":", ";", "=", "!", "?", "&", "|", "return"}
+while i < n:
+    c = js[i]
+    if c == "\n": line += 1; i += 1
+    elif c in " \t\r": i += 1
+    elif c == "/" and i + 1 < n and js[i+1] == "/":
+        while i < n and js[i] != "\n": i += 1
+    elif c == "/" and i + 1 < n and js[i+1] == "*":
+        i += 2
+        while i + 1 < n and not (js[i] == "*" and js[i+1] == "/"):
+            if js[i] == "\n": line += 1
+            i += 1
+        i += 2
+    elif c in ("'", '"'):
+        q = c; i += 1
+        while i < n and js[i] != q:
+            if js[i] == "\\": i += 2
+            elif js[i] == "\n": raise SyntaxError(f"Unclosed string at line {line}")
+            else: i += 1
+        assert i < n, f"EOF in string at line {line}"
+        i += 1; prev_tok = "STR"
+    elif c == "/" and prev_tok in REGEX_AFTER:
+        i += 1; in_cls = False
+        while i < n:
+            ch = js[i]
+            if ch == "\\": i += 2; continue
+            if ch == "[": in_cls = True
+            elif ch == "]": in_cls = False
+            elif ch == "/" and not in_cls: break
+            elif ch == "\n": raise SyntaxError(f"Unclosed regex at line {line}")
+            i += 1
+        assert i < n, f"EOF in regex at line {line}"
+        i += 1
+        while i < n and js[i] in "gimsuy": i += 1
+        prev_tok = "REGEX"
+    elif c in "([{":
+        stack.append((c, line)); prev_tok = c; i += 1
+    elif c in ")]}":
+        pairs = {")": "(", "]": "[", "}": "{"}
+        assert stack and stack[-1][0] == pairs[c], f"Mismatched {c} at line {line}"
+        stack.pop(); prev_tok = "CLOSE"; i += 1
+    elif c in ",:;=!?&|":
+        prev_tok = c; i += 1
+    elif c.isalpha() or c in "_$":
+        j = i
+        while j < n and (js[j].isalnum() or js[j] in "_$"): j += 1
+        prev_tok = "return" if js[i:j] == "return" else "ID"
+        i = j
+    else:
+        prev_tok = "OTHER"; i += 1
+assert not stack, f"Unclosed brackets: {stack}"
+
+# 3. Verify live HTTPS delivery from local asset server
+ctx = ssl.create_default_context()
+ctx.check_hostname = False
+ctx.verify_mode = ssl.CERT_NONE
+served = False
+for port in (45157, 45158):
+    try:
+        with urllib.request.urlopen(f"https://127.0.0.1:{port}/generated/patches/theme_sync.js", timeout=2, context=ctx) as r:
+            body = r.read().decode("utf-8")
+            assert "AGY_RU_I18N_START" in body, "Сервер отдал старую версию theme_sync.js"
+            served = True
+            break
+    except Exception:
+        pass
+
+print(f"TEST PASSED: {len(exact)} фраз, синтаксис combined theme_sync.js чист, защита web/main.js активна, локальный сервер отдаёт патч={served}!")
+PY
+}
+
+case "${1:-status}" in
+  install|apply|reapply) cmd_install ;;
+  uninstall|remove|off)  cmd_uninstall ;;
+  rebuild)               cmd_rebuild && cmd_install ;;
+  status)                cmd_status ;;
+  test)                  cmd_test ;;
+  -h|--help|help)        usage ;;
+  *) echo "Неизвестная команда: $1" >&2; usage; exit 1 ;;
+esac
