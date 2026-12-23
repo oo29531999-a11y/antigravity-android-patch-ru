@@ -41,6 +41,18 @@
 
 ---
 
+## Скриншоты
+
+<div align="center">
+
+| Главный экран и чат | Меню настроек | Основные настройки |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/01_main_screen.png" alt="Главный экран Antigravity на русском" width="240" /> | <img src="docs/screenshots/02_settings_menu.png" alt="Меню настроек на русском" width="240" /> | <img src="docs/screenshots/03_settings_general.png" alt="Основные настройки на русском" width="240" /> |
+
+</div>
+
+---
+
 ## Что переведено
 
 | Раздел интерфейса | Покрытие |
